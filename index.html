@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sleek Cross-Platform Product Matcher</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --color-bg: #111827; /* Extra dark navy */
+            --color-card: #1f2937; /* Dark slate gray */
+            --color-text: #f3f4f6;
+            --color-highlight: #6366f1; /* Indigo */
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--color-bg);
+            color: var(--color-text);
+        }
+        .header-bg {
+            background-image: linear-gradient(to right, #4338ca, #6366f1);
+            color: white;
+            animation: pulse-glow 2s infinite alternate;
+        }
+        @keyframes pulse-glow {
+            from { box-shadow: 0 0 15px rgba(99, 102, 241, 0.4); }
+            to { box-shadow: 0 0 25px rgba(99, 102, 241, 0.7); }
+        }
+        .scroll-container {
+            max-height: 70vh; 
+            overflow-y: auto;
+        }
+        /* Custom scrollbar for dark mode aesthetics */
+        .scroll-container::-webkit-scrollbar {
+            width: 8px;
+        }
+        .scroll-container::-webkit-scrollbar-thumb {
+            background-color: #374151;
+            border-radius: 4px;
+        }
+        .scroll-container::-webkit-scrollbar-track {
+            background: #1f2937;
+        }
+        .product-card {
+            background-color: var(--color-card);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            transition: all 0.3s ease-in-out;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.2);
+        }
+        .product-card:hover {
+            transform: translateY(-3px) scale(1.01);
+            box-shadow: 0 15px 25px rgba(0, 0, 0, 0.5);
+        }
+    </style>
+</head>
+<body class="p-4 sm:p-8">
+
+    <div class="max-w-7xl mx-auto">
+        <!-- Header -->
+        <header class="header-bg p-8 rounded-2xl shadow-2xl mb-10 text-center">
+            <h1 class="text-4xl sm:text-5xl font-extrabold tracking-tight">
+                Scraped Data Visualizer
+            </h1>
+            <p class="text-indigo-200 mt-2 text-lg">
+                Compare prices between Flipkart (Source) and Amazon (Match) in real-time.
+            </p>
+        </header>
+
+        <!-- Search Bar -->
+        <div class="mb-6 p-6 bg-gray-800 rounded-xl shadow-xl flex flex-col md:flex-row space-y-4 md:space-y-0 md:space-x-4 border border-gray-700 sticky top-0 z-10">
+            <input 
+                type="text" 
+                id="searchInput" 
+                placeholder="Enter product name (e.g., Samsung 8 kg)" 
+                class="flex-grow p-4 bg-gray-700 text-gray-200 border border-gray-600 rounded-lg focus:ring-indigo-500 focus:border-indigo-500 transition duration-200 placeholder-gray-400"
+            >
+            <button 
+                id="searchButton" 
+                class="px-8 py-3 bg-indigo-600 text-white font-bold rounded-lg shadow-md shadow-indigo-500/50 hover:bg-indigo-700 active:bg-indigo-800 transition duration-150 transform hover:scale-105"
+            >
+                Start Search
+            </button>
+        </div>
+
+        <!-- Notification Message Box (For errors/warnings) -->
+        <div id="notificationBox" class="hidden mb-6 p-4 rounded-xl text-center font-medium transition duration-300"></div>
+
+        <!-- Results Display Area -->
+        <div id="resultsContainer" class="space-y-8 scroll-container">
+            <div id="initialMessage" class="text-center p-12 bg-gray-800 rounded-xl shadow-xl border border-gray-700">
+                <p class="text-xl text-indigo-400 font-semibold">
+                    &uarr; Ready for a new query. Results will appear here.
+                </p>
+                <p class="text-gray-400 mt-2 text-sm">
+                    *Ensure your backend server is running on <code class="bg-gray-700 p-1 rounded">http://localhost:5000</code>.
+                </p>
+            </div>
+        </div>
+        
+    </div>
+
+    <script>
+        const API_URL = "http://localhost:5000/match"; // ⬅⬅⬅ Your backend URL
+        const resultsContainer = document.getElementById('resultsContainer');
+        const searchInput = document.getElementById('searchInput');
+        const searchButton = document.getElementById('searchButton');
+        const initialMessage = document.getElementById('initialMessage');
+        const notificationBox = document.getElementById('notificationBox');
+
+        /**
+         * Clears and displays a dynamic notification message.
+         * @param {string} message - The message text.
+         * @param {string} type - 'success', 'error', or 'warning'.
+         */
+        function showNotification(message, type) {
+            let bgColor, textColor;
+            if (type === 'error') {
+                bgColor = 'bg-red-900/50';
+                textColor = 'text-red-300';
+            } else if (type === 'warning') {
+                bgColor = 'bg-yellow-900/50';
+                textColor = 'text-yellow-300';
+            } else {
+                bgColor = 'bg-green-900/50';
+                textColor = 'text-green-300';
+            }
+
+            notificationBox.className = `mb-6 p-4 rounded-xl text-center font-medium transition duration-300 ${bgColor} ${textColor}`;
+            notificationBox.innerHTML = `${message} <button onclick="document.getElementById('notificationBox').classList.add('hidden')" class="ml-4 text-sm font-bold opacity-70 hover:opacity-100">&times;</button>`;
+            notificationBox.classList.remove('hidden');
+
+            // Hide after 5 seconds if not an error
+            if (type !== 'error') {
+                setTimeout(() => {
+                    notificationBox.classList.add('hidden');
+                }, 5000);
+            }
+        }
+
+        /**
+         * Converts a price string (like "$224.88") to Indian Rupees (INR) for comparison.
+         * @param {string} price - Price string.
+         * @returns {string} Formatted price string in INR or 'N/A'.
+         */
+        function convertPriceToINR(price) {
+            if (!price || typeof price !== "string") return "Price: N/A";
+
+            price = price.trim();
+
+            // Already in Rupees
+            if (price.startsWith("₹")) return price;
+
+            // In Dollars → convert to INR
+            if (price.startsWith("$")) {
+                const usd = parseFloat(price.replace(/[$,]/g, ""));
+                if (!isNaN(usd)) {
+                    const inr = usd * 83.5; // Updated approx exchange rate
+                    return "₹" + Math.round(inr).toLocaleString("en-IN") + " (est.)";
+                }
+            }
+
+            // Not USD or INR → return as is
+            return price;
+        }
+
+        /**
+         * Generates the HTML string for a single product card (Source or Match).
+         * @param {Object} product - Product data.
+         * @param {string} sourceName - 'Flipkart' or 'Amazon'.
+         * @param {string} matchType - 'exact', 'partial', or 'none'.
+         * @returns {string} HTML string.
+         */
+        function createProductCard(product, sourceName, matchType) {
+            const isSource = sourceName === 'Flipkart';
+            const name = product.Name || 'Product Name Unavailable';
+            const price = isSource ? product.Price : convertPriceToINR(product.Price);
+            const rawPrice = isSource ? product.Price : product.Price; // Original price value
+            const url = product.URL || '#';
+            const image = product.Image;
+
+            // Define styles based on source and match quality
+            let badgeClass = 'bg-gray-600 text-gray-200';
+            let priceColor = 'text-white';
+            let borderColor = 'border-gray-700';
+
+            if (isSource) {
+                // Flipkart Style (Source)
+                badgeClass = 'bg-indigo-700 text-white';
+                borderColor = 'border-indigo-500';
+            } else {
+                // Amazon Match Style
+                if (matchType === 'exact') {
+                    badgeClass = 'bg-green-600 text-white';
+                    priceColor = 'text-green-400';
+                    borderColor = 'border-green-500';
+                } else if (matchType === 'partial') {
+                    badgeClass = 'bg-yellow-600 text-gray-900';
+                    priceColor = 'text-yellow-400';
+                    borderColor = 'border-yellow-500';
+                } else { // none
+                    badgeClass = 'bg-red-600 text-white';
+                    priceColor = 'text-red-400';
+                    borderColor = 'border-red-500';
+                }
+            }
+
+            // Fallback image URL
+            const fallbackImage = `https://placehold.co/150x150/1f2937/d1d5db?text=${sourceName}`;
+            
+            // Match tag only for Amazon
+            const matchTag = !isSource ? `
+                <span class="text-xs font-medium px-3 py-1 rounded-full ${matchType === 'exact' ? 'bg-green-200 text-green-800' : matchType === 'partial' ? 'bg-yellow-200 text-yellow-800' : 'bg-red-200 text-red-800'} shadow-inner">
+                    Match: ${matchType.toUpperCase()}
+                </span>
+            ` : '';
+
+            // Price hint for converted price
+            const priceHint = !isSource && rawPrice && rawPrice.startsWith('$') ? `<p class="text-xs text-gray-400 mt-1">Converted from ${rawPrice}</p>` : '';
+
+
+            return `
+                <div class="product-card flex flex-col p-5 rounded-xl shadow-md border-t-4 ${borderColor} h-full">
+                    <div class="flex justify-between items-start mb-4">
+                        <span class="text-sm font-bold uppercase px-3 py-1 rounded-full ${badgeClass}">
+                            ${sourceName}
+                        </span>
+                        ${matchTag}
+                    </div>
+                    
+                    <!-- Product Image -->
+                    <div class="flex-shrink-0 flex justify-center items-center h-40 mb-4 bg-gray-700 rounded-lg p-2">
+                        <img 
+                            src="${image || fallbackImage}" 
+                            alt="${name}" 
+                            onerror="this.onerror=null;this.src='${fallbackImage}';"
+                            class="max-h-full max-w-full object-contain rounded-lg"
+                        />
+                    </div>
+
+                    <!-- Product Name -->
+                    <div class="flex-grow">
+                        <p class="text-sm md:text-base mb-2 leading-snug text-gray-200 font-medium line-clamp-3 h-14" title="${name}">
+                            ${name}
+                        </p>
+                    </div>
+
+                    <!-- Price and Link -->
+                    <div class="mt-auto pt-4 border-t border-gray-700">
+                        <p class="text-2xl font-extrabold ${priceColor} mb-1">
+                            ${price}
+                        </p>
+                        ${priceHint}
+                        <a href="${url}" target="_blank" class="text-indigo-400 text-sm font-semibold hover:text-indigo-300 transition duration-150 flex items-center space-x-1 mt-2">
+                            <span>View Product</span>
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
+                        </a>
+                    </div>
+                </div>
+            `;
+        }
+
+        /**
+         * Renders the filtered product pairs in the UI.
+         * @param {Array<Object>} data - The filtered product list.
+         */
+        function renderMatches(data) {
+            resultsContainer.innerHTML = '';
+            if (initialMessage) initialMessage.style.display = 'none';
+
+            if (!data || data.length === 0) {
+                resultsContainer.innerHTML = `
+                    <div class="text-center p-12 bg-gray-800 rounded-xl shadow-xl border border-gray-700">
+                        <p class="text-xl text-red-400 font-semibold">
+                            No product matches found for the query.
+                        </p>
+                        <p class="text-gray-400 mt-2">Try a different search query.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            data.forEach((pair, index) => {
+                const matchContainer = document.createElement('div');
+                matchContainer.className = 'p-6 bg-gray-900 rounded-2xl shadow-2xl border border-gray-700';
+                
+                // Determine the primary color/header based on match quality
+                const matchType = pair.amazon.match || 'none';
+                let headerColor = 'text-gray-400';
+                let headerText = 'Comparison Pair';
+
+                if (matchType === 'exact') {
+                    headerColor = 'text-green-400';
+                    headerText = 'PERFECT MATCH DETECTED';
+                } else if (matchType === 'partial') {
+                    headerColor = 'text-yellow-400';
+                    headerText = 'PARTIAL MATCH (Review Recommended)';
+                } else if (matchType === 'none' || !pair.amazon.Name) {
+                    headerColor = 'text-red-400';
+                    headerText = 'NO VIABLE MATCH FOUND';
+                }
+
+                matchContainer.innerHTML = `
+                    <h2 class="text-xl font-extrabold mb-6 text-center tracking-wider ${headerColor}">
+                        ${headerText} 
+                        <span class="text-gray-500 font-medium text-lg">#${index + 1}</span>
+                    </h2>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                        ${createProductCard(pair, 'Flipkart', matchType)}
+                        ${createProductCard(pair.amazon, 'Amazon', matchType)}
+                    </div>
+                `;
+                resultsContainer.appendChild(matchContainer);
+            });
+        }
+
+
+        /**
+         * Main function to handle the search button click.
+         */
+        async function handleSearch() {
+            const query = searchInput.value.trim();
+            notificationBox.classList.add('hidden'); // Clear previous notifications
+
+            if (!query) {
+                showNotification("Please enter a product name to search.", 'warning');
+                return;
+            }
+
+            // Hide initial message
+            if (initialMessage) initialMessage.style.display = "none";
+            
+            // Show loading
+            resultsContainer.innerHTML = `
+                <div class="text-center text-indigo-400 text-xl font-semibold p-12 animate-pulse">
+                    Searching for matches on Flipkart and Amazon... 🚀
+                </div>
+            `;
+            searchButton.disabled = true;
+            searchButton.classList.add('opacity-50', 'cursor-not-allowed');
+
+            try {
+                const response = await fetch(`${API_URL}?product=${encodeURIComponent(query)}`);
+
+                if (!response.ok) {
+                    throw new Error(`HTTP error! Status: ${response.status}`);
+                }
+
+                const data = await response.json();
+                renderMatches(data);
+                showNotification(`Found ${data.length} comparison pairs for "${query}".`, 'success');
+
+            } catch (error) {
+                resultsContainer.innerHTML = `
+                    <div class="text-center p-12 bg-red-900/20 rounded-xl shadow-xl border border-red-700">
+                        <p class="text-xl text-red-400 font-semibold">
+                            Connection Error ❌
+                        </p>
+                        <p class="text-red-300 mt-2">
+                            Failed to fetch data from backend. Please ensure your server is running at <code class="bg-gray-700 p-1 rounded">${API_URL}</code>.
+                        </p>
+                    </div>
+                `;
+                console.error("Fetch Error:", error);
+            } finally {
+                searchButton.disabled = false;
+                searchButton.classList.remove('opacity-50', 'cursor-not-allowed');
+            }
+        }
+
+        // Attach event listeners
+        searchButton.addEventListener('click', handleSearch);
+        searchInput.addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                handleSearch();
+            }
+        });
+
+        // Initialize on load
+        window.onload = function() {
+            searchInput.focus();
+        };
+
+    </script>
+</body>
+</html>
