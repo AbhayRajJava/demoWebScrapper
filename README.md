@@ -1,4 +1,3 @@
-
 📄 Project Setup & Environment Guide
 Flipkart + Amazon Product Scraper + LLM Matching API
 1. System Requirements
@@ -60,8 +59,10 @@ https://aistudio.google.com/app/apikey
 
 -- 3. Copy the key (looks like: AIzaSy...)
 
--- 4. Add your gemini api_key in model.py-
-client = genai.Client(api_key="your_api_key")
+-- 4. Add your gemini api_key in .env-
+API_KEY=your_api_key
+
+--5. Also add your database info in the same .env file
 
 7. Running the Backend API
 
